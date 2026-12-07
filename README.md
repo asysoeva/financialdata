@@ -29,3 +29,10 @@ Python, Pandas, NumPy, Matplotlib, Seaborn, Jupyter Notebook, VS Code, and GitHu
 
 ## How to Run
 Install the required libraries and run all cells in `mutual_fund_analysis.ipynb` in sequential order.
+
+## Data Source
+
+The dataset used in this project is MutualFunds.csv,
+containing 23,783 mutual fund records and 298 variables.
+The original dataset is included in this repository
+for reproducibility.
