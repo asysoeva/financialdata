@@ -1,0 +1,394 @@
+---
+title: "Mutual Fund Performance Analysis"
+subtitle: "Data Wrangling Project"
+author: "Anastasia Sysoeva"
+format: html
+jupyter: python3
+execute:
+  echo: true
+---
+
+## Project Objective
+
+For this project, I wanted to explore mutual fund data
+and better understand how fund categories and investment
+costs relate to historical returns.
+
+I used Python to clean the dataset, organize the data,
+and visualize the results.
+
+```{python}
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+df = pd.read_csv("MutualFunds.csv", low_memory=False)
+
+print("Dataset dimensions:", df.shape)
+df.head()
+```
+
+## 1. Data Exploration
+
+I started by looking at the size of the dataset,
+the available columns, data types, and summary
+statistics to understand what I was working with.
+
+```{python}
+# Examine the dataset structure
+df.info()
+```
+
+```{python}
+# Identify available variables
+df.columns.tolist()
+```
+
+```{python}
+# Examine numerical variables
+df.describe().T
+```
+
+```{python}
+print("Number of records:", df.shape[0])
+print("Number of columns:", df.shape[1])
+print("Unique fund symbols:", df["fund_symbol"].nunique())
+print("Data types:")
+print(df.dtypes.value_counts())
+```
+
+## 2. Data Quality Assessment
+
+### Question 1: What data quality issues exist in the dataset?
+
+Before analyzing the data, I checked for duplicates
+and missing values.
+
+```{python}
+# Check duplicates and missing values
+print("Duplicate rows:", df.duplicated().sum())
+
+print("Duplicate fund symbols:",
+      df["fund_symbol"].duplicated().sum())
+
+print("Total missing values:",
+      df.isna().sum().sum())
+
+print("Missing data percentage:",
+      round(df.isna().mean().mean() * 100, 2), "%")
+```
+
+```{python}
+# Create a missing data summary
+missing_summary = pd.DataFrame({
+    "Missing Count": df.isna().sum(),
+    "Missing Percentage": df.isna().mean() * 100
+})
+
+missing_summary = missing_summary.sort_values(
+    "Missing Percentage",
+    ascending=False
+)
+
+missing_summary.head(15)
+```
+
+```{python}
+# Visualize the 15 columns with the most missing data
+plt.figure(figsize=(12, 7))
+
+sns.barplot(
+    data=missing_summary.head(15).reset_index(),
+    x="Missing Percentage",
+    y="index",
+    color="steelblue"
+)
+
+plt.title("Top 15 Variables with Missing Data")
+plt.xlabel("Missing Values (%)")
+plt.ylabel("Variable")
+plt.xlim(0, 100)
+plt.tight_layout()
+plt.show()
+```
+
+### Findings
+
+The dataset contains 23,783 records and 298 columns.
+There are no duplicate rows or fund symbols, but
+28.90% of the data is missing.
+
+I noticed that older historical returns have a lot
+of missing values. This could be because some funds
+did not exist during those years.
+
+Instead of dropping every row with missing data,
+I decided to exclude rows only when they were missing 
+values needed for a particular question.
+
+## 3. Data Cleaning and Transformation
+
+Since the dataset has 298 columns, I selected the
+20 that were most useful for my analysis.
+
+I cleaned the text columns, converted the dates,
+checked the numerical data types, and converted
+returns, expenses, and stock allocations into
+percentages to make them easier to read.
+
+```{python}
+# Select historical return columns
+years = [f"fund_return_{y}" for y in range(2010, 2021)]
+
+# Select relevant financial variables
+columns = [
+    "fund_symbol",
+    "fund_category",
+    "fund_family",
+    "returns_as_of_date",
+    "fund_return_5years",
+    "fund_annual_report_net_expense_ratio",
+    "fund_stdev_5years",
+    "morningstar_overall_rating",
+    "asset_stocks"
+] + years
+
+# Create a separate dataset for analysis
+clean_df = df[columns].copy()
+
+print("Original dataset:", df.shape)
+print("Selected dataset:", clean_df.shape)
+
+clean_df.head()
+```
+
+```{python}
+# Remove duplicate records
+clean_df = clean_df.drop_duplicates()
+
+# Standardize text columns
+text_columns = [
+    "fund_symbol",
+    "fund_category",
+    "fund_family"
+]
+
+for col in text_columns:
+    clean_df[col] = clean_df[col].str.strip()
+
+# Convert date column
+clean_df["returns_as_of_date"] = pd.to_datetime(
+    clean_df["returns_as_of_date"],
+    errors="coerce"
+)
+
+# Convert financial variables to numeric format
+for col in columns[4:]:
+    clean_df[col] = pd.to_numeric(
+        clean_df[col],
+        errors="coerce"
+    )
+
+clean_df.info()
+```
+
+```{python}
+# Convert decimal values into percentages
+clean_df["return_pct"] = (
+    clean_df["fund_return_5years"] * 100
+)
+
+clean_df["expense_pct"] = (
+    clean_df["fund_annual_report_net_expense_ratio"] * 100
+)
+
+clean_df["stock_pct"] = (
+    clean_df["asset_stocks"] * 100
+)
+
+clean_df[
+    ["fund_symbol", "return_pct", "expense_pct", "stock_pct"]
+].head(10)
+```
+
+```{python}
+# Review missing information in selected variables
+cleaning_summary = pd.DataFrame({
+    "Missing Count": clean_df.isna().sum(),
+    "Missing Percentage": clean_df.isna().mean() * 100
+})
+
+cleaning_summary.round(2)
+```
+
+```{python}
+print("Cleaned dataset dimensions:", clean_df.shape)
+
+print("Duplicate fund symbols:",
+      clean_df["fund_symbol"].duplicated().sum())
+
+print("Unique fund categories:",
+      clean_df["fund_category"].nunique())
+
+print("Valid five-year returns:",
+      clean_df["return_pct"].count())
+
+print("Valid expense ratios:",
+      clean_df["expense_pct"].count())
+```
+
+### Data Cleaning Summary
+
+After cleaning, the dataset has 23,783 records
+and 23 columns across 119 fund categories.
+
+There are 17,023 available five-year returns and
+23,573 available expense ratios. I kept all the
+original records so that I could use as much
+available data as possible in each analysis.
+
+## 4. Financial Analysis
+
+### Question 2: Which mutual fund categories have the highest average five-year returns?
+
+```{python}
+category_performance = (
+    clean_df.groupby("fund_category")["return_pct"]
+    .agg(["mean", "count"])
+)
+
+top_categories = (
+    category_performance[category_performance["count"] >= 100]
+    .sort_values("mean", ascending=False)
+    .head(10)
+)
+
+display(top_categories.round(2))
+
+top_categories["mean"].sort_values().plot(
+    kind="barh", figsize=(10, 5), color="steelblue"
+)
+
+plt.title("Top 10 Fund Categories by Five-Year Return")
+plt.xlabel("Average Five-Year Return (%)")
+plt.ylabel("Fund Category")
+plt.tight_layout()
+plt.show()
+```
+
+Technology funds had the highest average five-year
+return at 23.10%, followed by Large Growth at 17.55%
+and Mid-Cap Growth at 15.82%.
+
+It was interesting to see that growth-oriented funds
+were among the top performers. I only included
+categories with at least 100 available returns
+to make the comparison more meaningful.
+
+### Question 3: Do funds with lower expense ratios generate higher returns?
+
+```{python}
+expense_data = clean_df[
+    ["expense_pct", "return_pct"]
+].dropna()
+
+print("Valid observations:", len(expense_data))
+print("Correlation:", expense_data.corr().iloc[0, 1].round(4))
+
+plt.figure(figsize=(9, 5))
+
+sns.regplot(
+    data=expense_data,
+    x="expense_pct",
+    y="return_pct",
+    scatter_kws={"alpha": 0.2},
+    line_kws={"color": "red"},
+    ci=None
+)
+
+plt.title("Expense Ratio vs. Five-Year Return")
+plt.xlabel("Expense Ratio (%)")
+plt.ylabel("Five-Year Return (%)")
+plt.tight_layout()
+plt.show()
+```
+
+I expected funds with lower expenses to have higher
+returns, but the results showed a very weak negative
+correlation of -0.0764.
+
+Based on this dataset, expense ratios alone do not
+explain much of the difference in fund performance.
+Other factors, such as fund strategy and risk,
+could also play a role.
+
+### Question 4: How have mutual fund returns changed from 2010 to 2020?
+
+```{python}
+# Transform data from wide to long format
+historical_data = clean_df.melt(
+    id_vars="fund_symbol",
+    value_vars=years,
+    var_name="year",
+    value_name="annual_return"
+).dropna()
+
+historical_data["year"] = (
+    historical_data["year"].str[-4:].astype(int)
+)
+
+historical_data["annual_return"] *= 100
+
+annual_performance = (
+    historical_data.groupby("year")["annual_return"]
+    .mean()
+)
+
+display(annual_performance.round(2))
+
+annual_performance.plot(
+    figsize=(10, 5),
+    marker="o",
+    color="steelblue"
+)
+
+plt.axhline(0, color="gray", linestyle="--")
+plt.title("Average Mutual Fund Returns: 2010–2020")
+plt.xlabel("Year")
+plt.ylabel("Average Annual Return (%)")
+plt.xticks(range(2010, 2021), rotation=45)
+plt.tight_layout()
+plt.show()
+```
+
+Looking at returns from 2010 to 2020, the best year
+was 2019 with an average return of 19.36%, while
+2018 had the lowest average return of -6.34%.
+
+One thing to keep in mind is that the number of
+funds with available returns changes each year,
+which could affect the comparison.
+
+## 5. Conclusion
+
+This project helped me better understand mutual fund
+performance while applying the data wrangling
+techniques covered in class.
+
+I found that growth-oriented funds generally had
+higher historical returns, while expense ratios
+had very little correlation with performance.
+
+The biggest challenge was working with missing data,
+especially for older historical returns. Cleaning
+and reshaping the dataset made it much easier to
+analyze and compare the results.
+
+With more complete and recent data, I would be
+interested in exploring how risk and asset allocation
+also affect fund performance.
+
+```{python}
+clean_df.to_csv("cleaned_mutual_funds.csv", index=False)
+```
