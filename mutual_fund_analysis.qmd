@@ -314,14 +314,33 @@ plt.tight_layout()
 plt.show()
 ```
 
-I expected funds with lower expenses to have higher
-returns, but the results showed a very weak negative
-correlation of -0.0764.
+```{python}
+# Compare expense vs. return within each category
+within = (
+    clean_df.dropna(subset=["expense_pct", "return_pct"])
+    .groupby("fund_category")
+    .filter(lambda x: len(x) >= 100)
+    .groupby("fund_category")
+    .apply(lambda x: x["expense_pct"].corr(x["return_pct"]))
+)
 
-Based on this dataset, expense ratios alone do not
-explain much of the difference in fund performance.
-Other factors, such as fund strategy and risk,
-could also play a role.
+print("Categories analyzed:", len(within))
+print("Average within-category correlation:", round(within.mean(), 3))
+print("Share of categories with negative correlation:", (within < 0).mean())
+```
+
+I expected funds with lower expenses to have higher
+returns. Across all funds, the correlation was very
+weak at -0.0764.
+
+However, this mixes very different types of funds.
+For example, bond funds are cheap but earn less, while
+stock funds cost more but earn more. When I compared
+funds within the same category, all 52 categories had
+a negative correlation, with an average of about -0.35.
+
+This means that among similar funds, lower-cost funds
+tended to earn higher returns.
 
 ### Question 4: How have mutual fund returns changed from 2010 to 2020?
 
@@ -377,8 +396,9 @@ performance while applying the data wrangling
 techniques covered in class.
 
 I found that growth-oriented funds generally had
-higher historical returns, while expense ratios
-had very little correlation with performance.
+higher historical returns, and that lower expense
+ratios were linked to higher returns when comparing
+funds within the same category.
 
 The biggest challenge was working with missing data,
 especially for older historical returns. Cleaning
